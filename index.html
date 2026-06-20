@@ -1,0 +1,1200 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="matrix">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>GRZ'TripTracker</title>
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+
+    <style>
+        /* === MATRIX THEME SYSTEM === */
+        @import url('https://fonts.googleapis.com/css2?family=VT323&family=Share+Tech+Mono&display=swap');
+
+        :root {
+            --bg-main: #020202;
+            --bg-panel: rgba(0, 20, 0, 0.9);
+            --bg-modal: #050505;
+            
+            --primary: #00FF41;
+            --primary-hover: #00b32d;
+            --primary-muted: #008F11;
+            --primary-dark: #003B00;
+            
+            --danger: #FF003C;
+            --warning: #FFE600;
+            
+            --text-main: #00FF41;
+            --text-muted: #008F11;
+            
+            --matrix-glow: 0 0 10px rgba(0, 255, 65, 0.4);
+            --matrix-glow-strong: 0 0 20px rgba(0, 255, 65, 0.8);
+            
+            --font-family: 'Share Tech Mono', 'Courier New', Courier, monospace;
+        }
+
+        /* === RESET & BASE === */
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: var(--font-family); background-color: var(--bg-main); color: var(--text-main); overflow: hidden; height: 100vh; width: 100vw; display: flex; flex-direction: column; }
+        button { cursor: pointer; border: none; outline: none; font-family: inherit; transition: all 0.2s; background: none; }
+        input, select { font-family: inherit; }
+        ul { list-style: none; }
+        
+        ::selection { background: var(--primary); color: var(--bg-main); }
+
+        /* === CURSOR ANIMATION === */
+        .blinking-cursor { font-weight: bold; animation: blink-cursor 1s step-end infinite; color: var(--primary); text-shadow: var(--matrix-glow); }
+        @keyframes blink-cursor { 50% { opacity: 0; } }
+
+        /* === SPLASH SCREEN === */
+        #splash-screen { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: var(--bg-main); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 10000; transition: opacity 0.5s ease-in-out; }
+        #splash-screen svg { width: 100px; height: 100px; fill: var(--primary); filter: drop-shadow(var(--matrix-glow-strong)); margin-bottom: 20px; }
+        #splash-screen h1 { color: var(--primary); text-shadow: var(--matrix-glow); font-size: 2.2rem; text-transform: uppercase; }
+
+        /* === NAVBAR === */
+        header { display: flex; justify-content: space-between; align-items: center; padding: 15px 20px; background: var(--bg-panel); border-bottom: 1px solid var(--primary); z-index: 1000; box-shadow: var(--matrix-glow); }
+        .app-title { font-size: 1.3rem; font-weight: 700; display: flex; align-items: center; gap: 12px; text-shadow: var(--matrix-glow); text-transform: uppercase; letter-spacing: 2px; }
+        .app-title svg { fill: var(--primary); width: 28px; height: 28px; filter: drop-shadow(0 0 5px var(--primary)); flex-shrink: 0; }
+        .menu-btn { color: var(--primary); padding: 5px; display: flex; border: 1px solid transparent; }
+        .menu-btn:hover { border: 1px solid var(--primary); box-shadow: var(--matrix-glow); }
+        .menu-btn svg { fill: currentColor; width: 28px; height: 28px; }
+
+        /* === MATRIX SIDEBAR === */
+        .sidebar-overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.8); z-index: 2000; opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+        .sidebar-overlay.active { opacity: 1; pointer-events: all; }
+        .sidebar { position: fixed; top: 0; left: -320px; width: 300px; height: 100vh; background: var(--bg-main); border-right: 2px solid var(--primary); z-index: 2001; transition: left 0.3s ease-out; box-shadow: var(--matrix-glow-strong); display: flex; flex-direction: column; }
+        .sidebar.active { left: 0; }
+        .sidebar-header { padding: 20px; border-bottom: 1px solid var(--primary); display: flex; justify-content: space-between; align-items: center; color: var(--primary); text-shadow: var(--matrix-glow); }
+        .sidebar-nav { padding: 20px 0; flex: 1; overflow-y: auto; }
+        .sidebar-nav li { padding: 15px 20px; display: flex; align-items: center; gap: 15px; font-size: 1.2rem; cursor: pointer; transition: all 0.2s; color: var(--primary); border-bottom: 1px dotted var(--primary-muted); text-transform: uppercase; }
+        .sidebar-nav li:hover { background: var(--primary-dark); text-shadow: var(--matrix-glow); padding-left: 25px; }
+        .sidebar-nav li.active { background: var(--primary-muted); color: var(--bg-main); font-weight: bold; border-left: 5px solid var(--primary); }
+        .sidebar-nav li svg { fill: currentColor; width: 24px; height: 24px; }
+
+        /* === MAIN CONTAINER === */
+        main { flex: 1; position: relative; overflow: hidden; background: repeating-linear-gradient(0deg, rgba(0, 255, 65, 0.03) 0px, rgba(0, 255, 65, 0.03) 1px, transparent 1px, transparent 2px); }
+        .view { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: none; overflow-y: auto; padding: 20px; }
+        .view.active { display: block; }
+        
+        #view-home { padding: 0; display: none; }
+        #view-home.active { display: flex; flex-direction: column; }
+
+        /* === HOME VIEW === */
+        #map-container { flex: 1; position: relative; width: 100%; background: #000; border-top: 1px solid var(--primary); }
+        #map { width: 100%; height: 100%; z-index: 1;}
+        
+        .dashboard-overlay { position: absolute; top: 15px; left: 50%; transform: translateX(-50%); width: 95%; max-width: 450px; background: var(--bg-panel); border: 1px solid var(--primary); padding: 15px; box-shadow: var(--matrix-glow); z-index: 500; }
+        
+        .veh-selection-box { display: flex; flex-direction: column; gap: 10px; margin-bottom: 15px; border-bottom: 1px dashed var(--primary-muted); padding-bottom: 10px; }
+        .vehicle-selector { width: 100%; padding: 10px; background: var(--bg-main); color: var(--primary); border: 1px solid var(--primary); text-transform: uppercase; letter-spacing: 1px; }
+        .vehicle-selector:focus { outline: none; box-shadow: inset var(--matrix-glow); }
+        
+        .price-box { display: flex; align-items: center; gap: 10px; }
+        .price-box input { flex: 1; padding: 8px; background: var(--bg-main); color: var(--primary); border: 1px solid var(--primary); text-align: center; }
+        .btn-api { border: 1px solid var(--warning); color: var(--warning); padding: 8px; font-size: 0.8rem; cursor: pointer; text-transform: uppercase; }
+        .btn-api:hover { background: var(--warning); color: #000; }
+
+        .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .stat-box { display: flex; flex-direction: column; align-items: center; text-align: center; border: 1px solid var(--primary-muted); padding: 10px; background: rgba(0,255,65,0.05); }
+        .stat-value { font-size: 1.8rem; font-weight: bold; color: var(--primary); text-shadow: var(--matrix-glow); }
+        .stat-label { font-size: 0.8rem; color: var(--primary-muted); text-transform: uppercase; }
+        
+        .status-badge { position: absolute; top: -10px; right: -10px; background: var(--bg-main); color: var(--primary); border: 1px solid var(--primary); padding: 4px 10px; font-size: 0.8rem; font-weight: bold; box-shadow: var(--matrix-glow); letter-spacing: 1px; animation: blink 2s infinite; z-index: 600;}
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+        .controls-container { position: absolute; bottom: 30px; left: 0; width: 100%; display: flex; justify-content: center; gap: 20px; z-index: 500; pointer-events: none; }
+        .btn-control { pointer-events: all; width: 70px; height: 70px; border: 2px solid var(--primary); background: var(--bg-main); color: var(--primary); display: flex; justify-content: center; align-items: center; box-shadow: var(--matrix-glow); transition: all 0.2s; }
+        .btn-control:hover { background: var(--primary); color: #000; box-shadow: var(--matrix-glow-strong); }
+        .btn-control:hover svg { fill: #000; }
+        .btn-control svg { width: 32px; height: 32px; fill: var(--primary); transition: fill 0.2s; }
+        .btn-start { border-color: var(--primary); }
+        .btn-pause { border-color: var(--warning); color: var(--warning); box-shadow: 0 0 10px rgba(255, 230, 0, 0.4); }
+        .btn-pause svg { fill: var(--warning); }
+        .btn-pause:hover { background: var(--warning); }
+        .btn-stop { border-color: var(--danger); color: var(--danger); box-shadow: 0 0 10px rgba(255, 0, 60, 0.4); }
+        .btn-stop svg { fill: var(--danger); }
+        .btn-stop:hover { background: var(--danger); }
+        .hidden { display: none !important; }
+
+        /* === GENERAL UI COMPONENTS === */
+        h2.view-title { margin-bottom: 20px; font-size: 1.8rem; border-bottom: 2px solid var(--primary); padding-bottom: 10px; text-transform: uppercase; text-shadow: var(--matrix-glow); min-height: 40px; }
+        h3 { font-size: 1.2rem; color: var(--primary); text-transform: uppercase; }
+        p { color: var(--primary-muted); line-height: 1.5; margin-bottom: 15px; }
+
+        .form-group { margin-bottom: 20px; }
+        .form-group label { display: block; margin-bottom: 8px; color: var(--primary-muted); font-size: 0.9rem; text-transform: uppercase; }
+        .form-control { width: 100%; padding: 12px; border: 1px solid var(--primary-muted); background: #000; color: var(--primary); font-size: 1rem; transition: border 0.3s; }
+        .form-control:focus { border-color: var(--primary); outline: none; box-shadow: inset var(--matrix-glow); }
+        
+        .btn { padding: 12px 20px; font-weight: bold; font-size: 1rem; width: 100%; display: inline-block; text-align: center; text-transform: uppercase; border: 1px solid var(--primary); background: var(--bg-main); color: var(--primary); cursor: pointer; transition: all 0.2s; }
+        .btn:hover { background: var(--primary); color: #000; box-shadow: var(--matrix-glow); }
+        .btn-danger { border-color: var(--danger); color: var(--danger); }
+        .btn-danger:hover { background: var(--danger); color: #000; box-shadow: 0 0 10px rgba(255,0,60,0.6); }
+
+        /* Lists (Vehicles & History) */
+        .card-list { display: flex; flex-direction: column; gap: 15px; }
+        .card-item { background: var(--bg-panel); padding: 15px; border: 1px solid var(--primary-muted); cursor: pointer; transition: all 0.2s; display: flex; flex-direction: column; position: relative; }
+        .card-item:hover { border-color: var(--primary); box-shadow: inset var(--matrix-glow); }
+        .card-header { display: flex; justify-content: space-between; align-items: center; font-weight: bold; margin-bottom: 10px; padding-right: 40px; border-bottom: 1px dashed var(--primary-dark); padding-bottom: 5px; }
+        .card-body { display: flex; flex-direction: column; gap: 5px; font-size: 0.9rem; color: var(--primary-muted); }
+        .card-body-row { display: flex; justify-content: space-between; }
+        
+        .btn-del-card { position: absolute; top: 10px; right: 10px; border: 1px solid var(--danger); background: var(--bg-main); padding: 5px; display: flex; justify-content: center; align-items: center; transition: all 0.2s; z-index: 10;}
+        .btn-del-card:hover { background: var(--danger); }
+        .btn-del-card svg { width: 20px; height: 20px; fill: var(--danger); transition: fill 0.2s; }
+        .btn-del-card:hover svg { fill: #000; }
+
+        .vehicle-form { background: rgba(0,255,65,0.05); padding: 20px; margin-bottom: 20px; border: 1px solid var(--primary); }
+
+        /* === MODAL FOR DETAILS === */
+        .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); z-index: 3000; display: none; flex-direction: column; padding: 20px; }
+        .modal.active { display: flex; }
+        .modal-container { background: var(--bg-panel); border: 2px solid var(--primary); height: 100%; display: flex; flex-direction: column; box-shadow: var(--matrix-glow-strong); }
+        .modal-header { padding: 15px 20px; border-bottom: 1px solid var(--primary); display: flex; justify-content: space-between; align-items: center; background: #000; }
+        .modal-content { flex: 1; overflow-y: auto; padding: 20px; }
+        #detail-map { width: 100%; height: 200px; border: 1px solid var(--primary); margin-bottom: 20px; background: #000; z-index: 1; }
+        .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; }
+        .detail-item { background: rgba(0,255,65,0.05); padding: 10px; border: 1px solid var(--primary-muted); }
+        .detail-item span { display: block; font-size: 0.8rem; color: var(--primary-muted); text-transform: uppercase; margin-bottom: 5px; }
+        .detail-item strong { font-size: 1.1rem; color: var(--primary); text-shadow: var(--matrix-glow); display: block; }
+        
+        .inline-edit-box { display: flex; align-items: center; gap: 5px; margin-top: 5px; }
+        .inline-edit-box input { flex: 1; padding: 4px; background: #000; border: 1px solid var(--primary); color: var(--primary); font-family: inherit; width: 100%; }
+        .inline-edit-box button { padding: 4px 8px; border: 1px solid var(--primary); background: var(--bg-main); color: var(--primary); cursor: pointer; transition: 0.2s; }
+        .inline-edit-box button:hover { background: var(--primary); color: #000; }
+
+        /* === MATRIX CUSTOM DIALOGS === */
+        .matrix-dialog-overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0, 15, 0, 0.6); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); z-index: 9999; display: none; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.2s; }
+        .matrix-dialog-overlay.active { display: flex; opacity: 1; }
+        .matrix-dialog-box { position: relative; background: #000; border: 2px solid var(--primary); padding: 30px; max-width: 450px; width: 90%; box-shadow: var(--matrix-glow-strong); text-align: center; }
+        .matrix-dialog-msg { font-size: 1.2rem; margin-bottom: 30px; line-height: 1.5; color: var(--primary); text-shadow: var(--matrix-glow); min-height: 2em; }
+        .matrix-dialog-btns { display: flex; gap: 15px; justify-content: center; }
+        .matrix-dialog-close-btn { position: absolute; top: 10px; right: 15px; color: var(--primary); background: none; border: none; font-size: 1.2rem; cursor: pointer; transition: color 0.2s; }
+        .matrix-dialog-close-btn:hover { color: var(--danger); text-shadow: 0 0 10px var(--danger); }
+
+        /* === WELCOME / ONBOARDING SCREEN === */
+        #view-welcome { text-align: center; display: none; flex-direction: column; justify-content: center; align-items: center; }
+        #view-welcome.active { display: flex; }
+        .terminal-box { border: 2px solid var(--primary); padding: 30px; background: #000; box-shadow: var(--matrix-glow); max-width: 500px; width: 100%; text-align: left; }
+
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #000; border-left: 1px solid var(--primary-dark); }
+        ::-webkit-scrollbar-thumb { background: var(--primary-muted); }
+        ::-webkit-scrollbar-thumb:hover { background: var(--primary); }
+    </style>
+</head>
+<body>
+
+    <!-- SPLASH SCREEN -->
+    <div id="splash-screen">
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <rect x="5" y="2" width="4" height="2"/>
+            <rect x="3" y="4" width="8" height="6"/>
+            <rect x="5" y="10" width="4" height="2"/>
+            <rect x="6" y="12" width="2" height="4"/>
+            <rect x="5" y="5" width="4" height="4" fill="#000"/>
+            <rect x="13" y="10" width="8" height="2"/>
+            <rect x="11" y="12" width="12" height="4"/>
+            <rect x="12" y="16" width="2" height="2"/>
+            <rect x="18" y="16" width="2" height="2"/>
+        </svg>
+        <h1 class="blinking-cursor">GRZ_TRIP_TRACKER</h1>
+    </div>
+
+    <!-- NAVBAR -->
+    <header>
+        <div class="app-title">
+            <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <rect x="5" y="2" width="4" height="2"/>
+                <rect x="3" y="4" width="8" height="6"/>
+                <rect x="5" y="10" width="4" height="2"/>
+                <rect x="6" y="12" width="2" height="4"/>
+                <rect x="5" y="5" width="4" height="4" fill="#000"/>
+                <rect x="13" y="10" width="8" height="2"/>
+                <rect x="11" y="12" width="12" height="4"/>
+                <rect x="12" y="16" width="2" height="2"/>
+                <rect x="18" y="16" width="2" height="2"/>
+            </svg>
+            <span id="header-title" data-text="GRZ_TRIP_TRACKER"></span>
+        </div>
+        <button class="menu-btn" id="main-menu-btn" onclick="toggleSidebar()">
+            <svg viewBox="0 0 24 24"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
+        </button>
+    </header>
+
+    <!-- MATRIX SIDEBAR -->
+    <div class="sidebar-overlay" onclick="toggleSidebar()"></div>
+    <aside class="sidebar">
+        <div class="sidebar-header">
+            <h3>SYS // MENU</h3>
+            <button class="menu-btn" onclick="toggleSidebar()"><svg viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
+        </div>
+        <ul class="sidebar-nav">
+            <li class="active" onclick="switchView('home')"><svg viewBox="0 0 24 24"><path d="M12 3L4 9v12h16V9l-8-6zm6 16h-3v-6H9v6H6v-9l6-4.5 6 4.5v9z"/></svg> TRACKER</li>
+            <li onclick="switchView('history')"><svg viewBox="0 0 24 24"><path d="M13 3h-2v10l8.5 5.1 1-1.6-7.5-4.5V3z"/></svg> MES TRAJETS</li>
+            <li onclick="switchView('vehicles')"><svg viewBox="0 0 24 24"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.85 7h10.28l1.08 3.11H5.77L6.85 7zM19 17H5v-5h14v5z"/><circle cx="7.5" cy="14.5" r="1.5"/><circle cx="16.5" cy="14.5" r="1.5"/></svg> FLOTTE</li>
+            <li onclick="switchView('settings')"><svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.06-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.73 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.06.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.49-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg> PARAMÈTRES</li>
+            <li onclick="switchView('io')"><svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg> I/O DATA</li>
+        </ul>
+    </aside>
+
+    <!-- VIEWS -->
+    <main>
+        
+        <!-- WELCOME / ONBOARDING VIEW -->
+        <section id="view-welcome" class="view">
+            <div class="terminal-box">
+                <h2 class="view-title" data-title="> INIT GRZ_TRIP_TRACKER..."></h2>
+                <p>> STATUT : HORS LIGNE / AUTONOME</p>
+                <p>> FONCTION : SUIVI GPS EXACT, CALCUL DE COÛTS EN TEMPS RÉEL.</p>
+                <p style="color:var(--warning);">> AVERTISSEMENT : AUCUN VÉHICULE DÉTECTÉ OU INITIALISATION FORCÉE.</p>
+                <hr style="border-color: var(--primary-dark); margin: 20px 0;">
+                <h3>> ENREGISTRER UNE UNITÉ DE TRANSPORT</h3>
+                <div class="form-group" style="margin-top:15px;">
+                    <label>TYPE D'UNITÉ</label>
+                    <select class="form-control" id="welcome-veh-type">
+                        <option value="Voiture">VOITURE</option>
+                        <option value="Moto">MOTO</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>IDENTIFIANT (Nom)</label>
+                    <input type="text" class="form-control" id="welcome-veh-name" placeholder="ex: Nebuchadnezzar">
+                </div>
+                <div class="form-group">
+                    <label>CONSO MOYENNE (L/100km ou kWh)</label>
+                    <input type="number" step="0.1" class="form-control" id="welcome-veh-cons" value="6.5">
+                </div>
+                <div class="form-group">
+                    <label>TYPE D'ÉNERGIE</label>
+                    <select class="form-control" id="welcome-veh-fuel">
+                        <option value="SP95">SP95 / E10</option>
+                        <option value="SP98">SP98</option>
+                        <option value="Diesel">Diesel</option>
+                        <option value="E85">E85</option>
+                        <option value="Electrique">Électrique</option>
+                    </select>
+                </div>
+                <button class="btn" onclick="initFirstVehicle()">[ EXÉCUTER L'ENREGISTREMENT ]</button>
+            </div>
+        </section>
+
+        <!-- HOME VIEW (MAP & DASHBOARD) -->
+        <section id="view-home" class="view active">
+            <div id="map-container">
+                <div id="map"></div>
+                
+                <div class="dashboard-overlay">
+                    <div class="veh-selection-box">
+                        <select id="home-vehicle-select" class="vehicle-selector" onchange="updateFuelPriceField()"></select>
+                        <div class="price-box">
+                            <label style="color:var(--primary-muted); font-size:0.8rem; text-transform:uppercase;">PRIX ACTUEL (€/u) :</label>
+                            <input type="number" step="0.001" id="current-fuel-price" value="1.850">
+                            <button class="btn-api" onclick="fetchAPIPrice()" title="Simuler l'appel à une API">MAJ API</button>
+                        </div>
+                    </div>
+
+                    <div class="status-badge hidden" id="tracking-status">REC</div>
+                    <div class="stats-grid">
+                        <div class="stat-box">
+                            <span class="stat-value" id="disp-speed">0</span>
+                            <span class="stat-label">km/h</span>
+                        </div>
+                        <div class="stat-box">
+                            <span class="stat-value" id="disp-dist">0.00</span>
+                            <span class="stat-label">km</span>
+                        </div>
+                        <div class="stat-box">
+                            <span class="stat-value" id="disp-time">00:00:00</span>
+                            <span class="stat-label">Temps</span>
+                        </div>
+                        <div class="stat-box">
+                            <span class="stat-value" id="disp-cost">0.00</span>
+                            <span class="stat-label">€ Estimé</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="controls-container">
+                    <button class="btn-control btn-start" id="btn-start" onclick="startTracking()">
+                        <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                    </button>
+                    <button class="btn-control btn-pause hidden" id="btn-pause" onclick="pauseTracking()">
+                        <svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                    </button>
+                    <button class="btn-control btn-start hidden" id="btn-resume" onclick="resumeTracking()">
+                        <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                    </button>
+                    <button class="btn-control btn-stop hidden" id="btn-stop" onclick="stopTracking()">
+                        <svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- VEHICLES VIEW -->
+        <section id="view-vehicles" class="view">
+            <h2 class="view-title" data-title="> GESTION FLOTTE"></h2>
+            <div class="vehicle-form">
+                <h3>[ AJOUTER UNITÉ ]</h3>
+                <div class="form-group" style="margin-top:15px;">
+                    <label>TYPE D'UNITÉ</label>
+                    <select class="form-control" id="new-veh-type">
+                        <option value="Voiture">VOITURE</option>
+                        <option value="Moto">MOTO</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Nom</label>
+                    <input type="text" class="form-control" id="new-veh-name" placeholder="...">
+                </div>
+                <div class="form-group">
+                    <label>Conso moy. (L ou kWh /100km)</label>
+                    <input type="number" step="0.1" class="form-control" id="new-veh-cons" value="6.5">
+                </div>
+                <div class="form-group">
+                    <label>Carburant</label>
+                    <select class="form-control" id="new-veh-fuel">
+                        <option value="SP95">SP95 / E10</option>
+                        <option value="SP98">SP98</option>
+                        <option value="Diesel">Diesel</option>
+                        <option value="E85">E85</option>
+                        <option value="Electrique">Électrique</option>
+                    </select>
+                </div>
+                <button class="btn" onclick="addVehicle()">ENREGISTRER</button>
+            </div>
+
+            <h3 style="margin-bottom: 15px; margin-top:30px;">[ UNITÉS ACTIVES ]</h3>
+            <div id="vehicles-list" class="card-list"></div>
+        </section>
+
+        <!-- HISTORY VIEW (MES TRAJETS) -->
+        <section id="view-history" class="view">
+            <h2 class="view-title" data-title="> MES TRAJETS"></h2>
+            <div id="history-list" class="card-list"></div>
+            <div id="history-empty" style="text-align:center; color: var(--primary-muted); margin-top: 50px;">> AUCUNE DONNÉE TROUVÉE.</div>
+        </section>
+
+        <!-- SETTINGS VIEW -->
+        <section id="view-settings" class="view">
+            <h2 class="view-title" data-title="> PARAMÈTRES"></h2>
+            <div class="form-group">
+                <label>COULEUR TRACÉ GPS (HEX)</label>
+                <input type="color" class="form-control" id="set-tracecolor" value="#00FF41" onchange="saveSettingsParams()">
+            </div>
+            
+            <p style="margin-top: 30px; font-size: 0.9rem;">RELANCER L'ÉCRAN D'ACCUEIL POUR CRÉER UNE UNITÉ PRINCIPALE OU REVOIR LES INFOS SYSTÈME.</p>
+            <button class="btn" onclick="switchView('welcome')" style="margin-bottom:20px;">[ RELANCER L'INITIALISATION ]</button>
+
+            <p style="margin-top: 20px; font-size: 0.9rem; color: var(--danger);">EN CAS D'ERREUR CRITIQUE DU SYSTÈME, VOUS POUVEZ FORCER LA PURGE DE TOUTES LES DONNÉES LOCALES.</p>
+            <button class="btn btn-danger" onclick="confirmReset()">[ PURGER LA BASE (ERASE) ]</button>
+        </section>
+
+        <!-- IO VIEW -->
+        <section id="view-io" class="view">
+            <h2 class="view-title" data-title="> IMPORT / EXPORT"></h2>
+            <p>SAUVEGARDE LOCALE DES DONNÉES EN FORMAT JSON OU XML.</p>
+            <div style="display: flex; flex-direction: column; gap: 15px;">
+                <button class="btn" onclick="exportData('json')">[ EXPORTER JSON ]</button>
+                <button class="btn" onclick="exportData('xml')" style="border-color: var(--warning); color: var(--warning);">[ EXPORTER XML ]</button>
+                <hr style="border-color: var(--primary-dark); margin: 10px 0;">
+                <label class="btn" style="border: 1px dashed var(--primary);">
+                    [ IMPORTER JSON ]
+                    <input type="file" style="display:none;" id="import-file" accept=".json" onchange="importData(event)">
+                </label>
+            </div>
+        </section>
+    </main>
+
+    <!-- DETAILS MODAL -->
+    <div class="modal" id="details-modal">
+        <div class="modal-container">
+            <div class="modal-header">
+                <h3 id="det-title" class="view-title" data-title="RAPPORT" style="border:none; margin:0; padding:0; min-height:auto;">RAPPORT</h3>
+                <button class="menu-btn" onclick="closeDetails()"><svg viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
+            </div>
+            <div class="modal-content">
+                <div id="detail-map"></div>
+                <div class="detail-grid">
+                    <div class="detail-item" style="grid-column: span 2;"><span>Unité</span><strong id="det-veh">--</strong></div>
+                    <div class="detail-item" style="grid-column: span 2;"><span>Départ</span><strong id="det-start">--</strong></div>
+                    <div class="detail-item" style="grid-column: span 2;"><span>Arrivée</span><strong id="det-end">--</strong></div>
+                    <div class="detail-item"><span>Distance</span><strong id="det-dist">-- km</strong></div>
+                    <div class="detail-item"><span>Durée</span><strong id="det-dur">--</strong></div>
+                    <div class="detail-item"><span>Vit. Moy</span><strong id="det-avg">-- km/h</strong></div>
+                    <div class="detail-item"><span>Vit. Max</span><strong id="det-max">-- km/h</strong></div>
+                    
+                    <!-- EDITABLE CONSUMPTION FIELD -->
+                    <div class="detail-item">
+                        <span>Conso (<span id="det-fuel-unit">L</span>)</span>
+                        <div class="inline-edit-box">
+                            <input type="number" id="det-fuel-input" step="0.01">
+                            <button onclick="updateTripConsumption()">[ MAJ ]</button>
+                        </div>
+                    </div>
+                    
+                    <div class="detail-item"><span>Coût Total Estimé</span><strong id="det-cost">-- €</strong></div>
+                    <div class="detail-item" style="grid-column: span 2; border-color:var(--warning);"><span>Prix Carburant appliqué</span><strong id="det-price-applied" style="color:var(--warning)">-- €/u</strong></div>
+                </div>
+                <button class="btn btn-danger" id="det-delete">[ SUPPRIMER LE RAPPORT ]</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- CUSTOM MATRIX DIALOG OVERLAY -->
+    <div id="matrix-dialog" class="matrix-dialog-overlay">
+        <div class="matrix-dialog-box">
+            <button id="matrix-dialog-close-btn" class="matrix-dialog-close-btn">[X]</button>
+            <div id="matrix-dialog-msg" class="matrix-dialog-msg"></div>
+            <div class="matrix-dialog-btns">
+                <button id="matrix-dialog-btn-cancel" class="btn btn-danger hidden" style="display:none;">[ ANNULER ]</button>
+                <button id="matrix-dialog-btn-ok" class="btn">[ CONFIRMER ]</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+    <script>
+        /* =========================================================================
+           0. SPLASH SCREEN LOGIC
+           ========================================================================= */
+        window.addEventListener('load', () => {
+            setTimeout(() => {
+                const splash = document.getElementById('splash-screen');
+                splash.style.opacity = '0';
+                setTimeout(() => splash.style.display = 'none', 500);
+            }, 2000);
+        });
+
+        /* =========================================================================
+           1. PWA & SYSTEM INJECTION
+           ========================================================================= */
+        const setupPWA = () => {
+            const manifest = {
+                name: "GRZ'TripTracker", short_name: "GRZ'Trip", start_url: ".", display: "standalone",
+                background_color: "#020202", theme_color: "#00FF41",
+                icons: [{
+                    src: "data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgMjQgMjQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgZmlsbD0iIzAwRkY0MSI+PHJlY3QgeD0iNSIgeT0iMiIgd2lkdGg9IjQiIGhlaWdodD0iMiIvPjxyZWN0IHg9IjMiIHk9IjQiIHdpZHRoPSI4IiBoZWlnaHQ9IjYiLz48cmVjdCB4PSI1IiB5PSIxMCIgd2lkdGg9IjQiIGhlaWdodD0iMiIvPjxyZWN0IHg9IjYiIHk9IjEyIiB3aWR0aD0iMiIgaGVpZ2h0PSI0Ii8+PHJlY3QgeD0iNSIgeT0iNSIgd2lkdGg9IjQiIGhlaWdodD0iNCIgZmlsbD0iIzAwMCIvPjxyZWN0IHg9IjEzIiB5PSIxMCIgd2lkdGg9IjgiIGhlaWdodD0iMiIvPjxyZWN0IHg9IjExIiB5PSIxMiIgd2lkdGg9IjEyIiBoZWlnaHQ9IjQiLz48cmVjdCB4PSIxMiIgeT0iMTYiIHdpZHRoPSIyIiBoZWlnaHQ9IjIiLz48cmVjdCB4PSIxOCIgeT0iMTYiIHdpZHRoPSIyIiBoZWlnaHQ9IjIiLz48L3N2Zz4=",
+                    sizes: "192x192", type: "image/svg+xml"
+                }]
+            };
+            const manifestUrl = URL.createObjectURL(new Blob([JSON.stringify(manifest)], {type: 'application/manifest+json'}));
+            document.head.insertAdjacentHTML('beforeend', `<link rel="manifest" href="${manifestUrl}">`);
+        };
+
+        /* =========================================================================
+           2. ANIMATIONS (TYPEWRITER) & MATRIX DIALOGS
+           ========================================================================= */
+        function typeWriterEffect(element, text, speed = 40, showCursor = true) {
+            if (!element) return;
+            element.innerHTML = `<span class="text-content"></span>${showCursor ? '<span class="blinking-cursor">_</span>' : ''}`;
+            const textSpan = element.querySelector('.text-content');
+            let i = 0;
+            
+            if(element.typeInterval) clearInterval(element.typeInterval);
+            
+            element.typeInterval = setInterval(() => {
+                if (i < text.length) {
+                    textSpan.textContent += text.charAt(i);
+                    i++;
+                } else {
+                    clearInterval(element.typeInterval);
+                }
+            }, speed);
+        }
+
+        // Custom Matrix Dialog system
+        function matrixDialog(msg, isConfirm = false) {
+            return new Promise(resolve => {
+                const overlay = document.getElementById('matrix-dialog');
+                const msgEl = document.getElementById('matrix-dialog-msg');
+                const btnOk = document.getElementById('matrix-dialog-btn-ok');
+                const btnCancel = document.getElementById('matrix-dialog-btn-cancel');
+                const btnClose = document.getElementById('matrix-dialog-close-btn');
+
+                msgEl.innerHTML = '';
+                typeWriterEffect(msgEl, msg, 20, false);
+
+                btnCancel.style.display = isConfirm ? 'block' : 'none';
+
+                const closeDialog = (result) => {
+                    overlay.classList.remove('active');
+                    btnOk.onclick = null;
+                    btnCancel.onclick = null;
+                    btnClose.onclick = null;
+                    resolve(result);
+                };
+
+                btnOk.onclick = () => closeDialog(true);
+                btnCancel.onclick = () => closeDialog(false);
+                btnClose.onclick = () => closeDialog(false);
+
+                overlay.classList.add('active');
+            });
+        }
+        
+        window.matrixAlert = (msg) => matrixDialog(msg, false);
+        window.matrixConfirm = (msg) => matrixDialog(msg, true);
+
+        /* =========================================================================
+           3. STATE & SETTINGS
+           ========================================================================= */
+        let settings = {
+            vehicles: [],
+            traceColor: '#00FF41' 
+        };
+
+        let appState = { tracking: false, paused: false, watchId: null, wakeLock: null, timerInterval: null };
+        let mapInitialized = false;
+
+        let currentTrip = {
+            id: null, date: null, startTime: null, endTime: null,
+            route: [], distance: 0, maxSpeed: 0, pauseTime: 0, lastPauseStart: null,
+            startAddress: 'RECHERCHE...', endAddress: 'EN TRANSIT...',
+            vehicleUsed: null, appliedFuelPrice: 0 
+        };
+
+        /* =========================================================================
+           4. UI & NAVIGATION
+           ========================================================================= */
+        function toggleSidebar() {
+            document.querySelector('.sidebar').classList.toggle('active');
+            document.querySelector('.sidebar-overlay').classList.toggle('active');
+        }
+
+        function switchView(viewId) {
+            document.querySelectorAll('.view').forEach(el => el.classList.remove('active'));
+            const targetView = document.getElementById('view-' + viewId);
+            targetView.classList.add('active');
+            
+            const titleElement = targetView.querySelector('.view-title');
+            if (titleElement) {
+                typeWriterEffect(titleElement, titleElement.getAttribute('data-title'), 40, true);
+            }
+            
+            document.querySelectorAll('.sidebar-nav li').forEach(el => el.classList.remove('active'));
+            if(event && event.currentTarget && event.currentTarget.tagName === 'LI') {
+                event.currentTarget.classList.add('active');
+            }
+            
+            document.querySelector('.sidebar').classList.remove('active');
+            document.querySelector('.sidebar-overlay').classList.remove('active');
+            
+            if(viewId === 'home') {
+                if(!mapInitialized && settings.vehicles.length > 0) initMap();
+                setTimeout(() => { if(map) map.invalidateSize(); }, 300);
+            }
+            if(viewId === 'history') loadHistory();
+            if(viewId === 'vehicles') renderVehicles();
+        }
+
+        function formatTime(ms) {
+            let s = Math.floor((ms / 1000) % 60);
+            let m = Math.floor((ms / (1000 * 60)) % 60);
+            let h = Math.floor((ms / (1000 * 60 * 60)));
+            return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+        }
+
+        /* =========================================================================
+           5. DATABASE & PARAMETERS
+           ========================================================================= */
+        const DB_NAME = 'GRZTripDB_Matrix';
+        let db;
+
+        function initDB() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open(DB_NAME, 1);
+                request.onupgradeneeded = e => {
+                    let db = e.target.result;
+                    if (!db.objectStoreNames.contains('trips')) db.createObjectStore('trips', { keyPath: 'id' });
+                    if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings', { keyPath: 'id' });
+                };
+                request.onsuccess = e => { db = e.target.result; resolve(); };
+                request.onerror = e => reject(e);
+            });
+        }
+
+        function loadSettings() {
+            return new Promise((resolve) => {
+                const tx = db.transaction('settings', 'readonly');
+                const req = tx.objectStore('settings').get('user_settings');
+                req.onsuccess = () => {
+                    if (req.result && req.result.data) {
+                        settings = {...settings, ...req.result.data};
+                        document.getElementById('set-tracecolor').value = settings.traceColor || '#00FF41';
+                    }
+                    
+                    if(settings.vehicles.length === 0) {
+                        switchView('welcome');
+                    } else {
+                        updateHomeVehicleSelector();
+                        switchView('home');
+                    }
+                    resolve();
+                };
+                req.onerror = () => resolve();
+            });
+        }
+
+        function saveSettings() {
+            const tx = db.transaction('settings', 'readwrite');
+            tx.objectStore('settings').put({ id: 'user_settings', data: settings });
+        }
+        
+        function saveSettingsParams() {
+            settings.traceColor = document.getElementById('set-tracecolor').value;
+            saveSettings();
+            if (mapInitialized && routePolyline) {
+                routePolyline.setStyle({ color: settings.traceColor });
+            }
+        }
+
+        async function confirmReset() {
+            if(await matrixConfirm("ATTENTION : PURGE COMPLÈTE DU SYSTÈME ? CETTE ACTION EST IRRÉVERSIBLE.")) {
+                const tx = db.transaction(['trips', 'settings'], 'readwrite');
+                tx.objectStore('trips').clear();
+                tx.objectStore('settings').clear();
+                tx.oncomplete = () => window.location.reload();
+            }
+        }
+
+        /* =========================================================================
+           6. VEHICLES & ONBOARDING
+           ========================================================================= */
+        async function initFirstVehicle() {
+            const type = document.getElementById('welcome-veh-type').value;
+            const name = document.getElementById('welcome-veh-name').value.trim();
+            const cons = parseFloat(document.getElementById('welcome-veh-cons').value);
+            const fuel = document.getElementById('welcome-veh-fuel').value;
+
+            if(!name) { await matrixAlert("ERREUR : IDENTIFIANT REQUIS."); return; }
+            
+            settings.vehicles.push({ id: 'veh_' + Date.now(), type, name, consumption: cons || 0, fuelType: fuel });
+            saveSettings();
+            
+            updateHomeVehicleSelector();
+            switchView('home');
+        }
+
+        function renderVehicles() {
+            const list = document.getElementById('vehicles-list');
+            list.innerHTML = '';
+            settings.vehicles.forEach(v => {
+                const typeLabel = v.type === 'Moto' ? '🏍️ MOTO' : '🚗 VOITURE';
+                const card = document.createElement('div');
+                card.className = 'card-item';
+                card.innerHTML = `
+                    <div class="card-header">[${typeLabel}] ${v.name}</div>
+                    <div class="card-body">
+                        <div class="card-body-row"><span>CONSO:</span> <span>${v.consumption} u/100km</span></div>
+                        <div class="card-body-row"><span>ÉNERGIE:</span> <span>${v.fuelType}</span></div>
+                    </div>
+                    <button class="btn-del-card" onclick="deleteVehicle('${v.id}')">
+                        <svg viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+                    </button>
+                `;
+                list.appendChild(card);
+            });
+        }
+
+        async function addVehicle() {
+            const type = document.getElementById('new-veh-type').value;
+            const name = document.getElementById('new-veh-name').value.trim();
+            const cons = parseFloat(document.getElementById('new-veh-cons').value);
+            const fuel = document.getElementById('new-veh-fuel').value;
+
+            if(!name) { await matrixAlert("ERREUR : IDENTIFIANT REQUIS."); return; }
+            settings.vehicles.push({ id: 'veh_' + Date.now(), type, name, consumption: cons || 0, fuelType: fuel });
+            
+            document.getElementById('new-veh-name').value = '';
+            saveSettings();
+            renderVehicles();
+            updateHomeVehicleSelector();
+        }
+
+        async function deleteVehicle(id) {
+            if(await matrixConfirm("SUPPRIMER CETTE UNITÉ DE LA FLOTTE ?")) {
+                settings.vehicles = settings.vehicles.filter(v => v.id !== id);
+                saveSettings();
+                renderVehicles();
+                updateHomeVehicleSelector();
+            }
+        }
+
+        function updateHomeVehicleSelector() {
+            const sel = document.getElementById('home-vehicle-select');
+            sel.innerHTML = '';
+            if(settings.vehicles.length === 0) {
+                const opt = document.createElement('option');
+                opt.value = "";
+                opt.textContent = "[ AUCUN VÉHICULE - VEUILLEZ EN CRÉER UN ]";
+                sel.appendChild(opt);
+            } else {
+                settings.vehicles.forEach(v => {
+                    const opt = document.createElement('option');
+                    opt.value = v.id;
+                    const typeIcon = v.type === 'Moto' ? '🏍️' : '🚗';
+                    opt.textContent = `${typeIcon} [ ${v.name} ] - ${v.fuelType}`;
+                    sel.appendChild(opt);
+                });
+                updateFuelPriceField();
+            }
+        }
+
+        /* =========================================================================
+           7. FUEL API (SIMULATOR)
+           ========================================================================= */
+        function fetchAPIPrice() {
+            const selVehId = document.getElementById('home-vehicle-select').value;
+            const veh = settings.vehicles.find(v => v.id === selVehId);
+            if(!veh) return;
+
+            const btn = document.querySelector('.btn-api');
+            btn.innerText = "CALC...";
+            
+            setTimeout(() => {
+                let basePrice = 1.85;
+                if(veh.fuelType === 'SP98') basePrice = 1.95;
+                if(veh.fuelType === 'Diesel') basePrice = 1.75;
+                if(veh.fuelType === 'E85') basePrice = 0.88;
+                if(veh.fuelType === 'Electrique') basePrice = 0.25;
+
+                const variation = (Math.random() * 0.1) - 0.05;
+                document.getElementById('current-fuel-price').value = (basePrice + variation).toFixed(3);
+                btn.innerText = "MAJ API";
+            }, 600);
+        }
+
+        function updateFuelPriceField() {
+            if(settings.vehicles.length > 0) fetchAPIPrice(); 
+        }
+
+        /* =========================================================================
+           8. MAP & GEOCODING
+           ========================================================================= */
+        let map, mapTileLayer, userMarker, routePolyline;
+        let detailMap, detailPolyline, detailStartMarker, detailEndMarker;
+
+        function initMap() {
+            if(mapInitialized) return;
+            
+            try {
+                map = L.map('map', { zoomControl: false }).setView([46.603354, 1.888334], 5);
+                
+                mapTileLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19 }).addTo(map);
+
+                const iconColor = settings.traceColor || '#00FF41';
+                const iconSvg = `<svg width="24" height="24" viewBox="0 0 24 24" fill="${iconColor}" xmlns="http://www.w3.org/2000/svg"><rect x="10" y="10" width="4" height="4"/><rect x="8" y="8" width="8" height="8" fill="none" stroke="${iconColor}" stroke-width="1"/></svg>`;
+                const customIcon = L.divIcon({ className: 'custom-icon', html: iconSvg, iconSize: [24, 24], iconAnchor: [12, 12] });
+                userMarker = L.marker([0, 0], {icon: customIcon});
+                routePolyline = L.polyline([], {color: iconColor, weight: 4, opacity: 0.8, dashArray: '5, 5'}).addTo(map);
+
+                if(navigator.geolocation) {
+                    navigator.geolocation.getCurrentPosition(
+                        pos => {
+                            map.setView([pos.coords.latitude, pos.coords.longitude], 15);
+                            userMarker.setLatLng([pos.coords.latitude, pos.coords.longitude]).addTo(map);
+                        },
+                        err => console.log("Geoloc denied or slow, map default to France center.")
+                    );
+                }
+                mapInitialized = true;
+            } catch(e) {
+                console.error("Map initialization failed", e);
+            }
+        }
+
+        function haversineDist(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat/2) * Math.sin(dLat/2) + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon/2) * Math.sin(dLon/2);
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+        }
+
+        async function reverseGeocodeExact(lat, lon) {
+            try {
+                const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=18&addressdetails=1`);
+                if(!res.ok) throw new Error();
+                const data = await res.json();
+                const addr = data.address;
+                if(!addr) return `[${lat.toFixed(4)}, ${lon.toFixed(4)}]`;
+                
+                let street = addr.road || addr.pedestrian || addr.suburb || '';
+                let house = addr.house_number || '';
+                let city = addr.city || addr.town || addr.village || addr.municipality || '';
+                
+                let fullStr = `${house} ${street}`.trim();
+                if(fullStr && city) fullStr += ` - ${city}`;
+                else if(!fullStr) fullStr = city || data.display_name.split(',')[0];
+                
+                return (fullStr || `[${lat.toFixed(4)}, ${lon.toFixed(4)}]`).toUpperCase();
+            } catch(e) {
+                return `COORD:[${lat.toFixed(4)}, ${lon.toFixed(4)}]`;
+            }
+        }
+
+        /* =========================================================================
+           9. TRACKING
+           ========================================================================= */
+        async function startTracking() {
+            if(!navigator.geolocation) { await matrixAlert("ERREUR MATÉRIELLE GPS."); return; }
+
+            if(settings.vehicles.length === 0) {
+                await matrixAlert("ERREUR : AUCUNE UNITÉ DISPONIBLE DANS LA FLOTTE. CRÉATION REQUISE."); 
+                return;
+            }
+
+            const selVehId = document.getElementById('home-vehicle-select').value;
+            const activeVeh = settings.vehicles.find(v => v.id === selVehId);
+            if(!activeVeh) { await matrixAlert("ERREUR : UNITÉ INTROUVABLE."); return; }
+
+            const appliedPrice = parseFloat(document.getElementById('current-fuel-price').value) || 0;
+
+            try { if('wakeLock' in navigator) appState.wakeLock = await navigator.wakeLock.request('screen'); } catch(e){}
+
+            currentTrip = {
+                id: 'trip_' + Date.now(), date: new Date().toLocaleDateString('fr-FR'),
+                startTime: Date.now(), endTime: null, route: [], distance: 0, maxSpeed: 0, 
+                pauseTime: 0, lastPauseStart: null,
+                startAddress: 'ACQUISITION...', endAddress: 'EN TRANSIT...',
+                vehicleUsed: JSON.parse(JSON.stringify(activeVeh)),
+                appliedFuelPrice: appliedPrice
+            };
+
+            routePolyline.setLatLngs([]);
+            appState.tracking = true; appState.paused = false;
+            
+            document.getElementById('home-vehicle-select').disabled = true;
+            document.getElementById('current-fuel-price').disabled = true;
+            document.querySelector('.btn-api').disabled = true;
+            
+            document.getElementById('btn-start').classList.add('hidden');
+            document.getElementById('btn-pause').classList.remove('hidden');
+            document.getElementById('btn-stop').classList.remove('hidden');
+            document.getElementById('tracking-status').classList.remove('hidden');
+
+            appState.timerInterval = setInterval(updateUI, 1000);
+            appState.watchId = navigator.geolocation.watchPosition(onPositionUpdate, err => console.error(err), { enableHighAccuracy: true, maximumAge: 0, timeout: 5000 });
+        }
+
+        function pauseTracking() {
+            appState.paused = true;
+            currentTrip.lastPauseStart = Date.now();
+            document.getElementById('btn-pause').classList.add('hidden');
+            document.getElementById('btn-resume').classList.remove('hidden');
+            document.getElementById('tracking-status').innerText = "PAUSE";
+            document.getElementById('tracking-status').style.color = "var(--warning)";
+            document.getElementById('tracking-status').style.borderColor = "var(--warning)";
+        }
+
+        function resumeTracking() {
+            appState.paused = false;
+            currentTrip.pauseTime += (Date.now() - currentTrip.lastPauseStart);
+            document.getElementById('btn-resume').classList.add('hidden');
+            document.getElementById('btn-pause').classList.remove('hidden');
+            document.getElementById('tracking-status').innerText = "REC";
+            document.getElementById('tracking-status').style.color = "var(--primary)";
+            document.getElementById('tracking-status').style.borderColor = "var(--primary)";
+        }
+
+        async function stopTracking() {
+            if(!(await matrixConfirm("TERMINER L'ACQUISITION DU TRAJET ?"))) return;
+
+            navigator.geolocation.clearWatch(appState.watchId);
+            clearInterval(appState.timerInterval);
+            if(appState.wakeLock) appState.wakeLock.release();
+
+            if(appState.paused) currentTrip.pauseTime += (Date.now() - currentTrip.lastPauseStart);
+            currentTrip.endTime = Date.now();
+            appState.tracking = false; appState.paused = false;
+
+            document.getElementById('home-vehicle-select').disabled = false;
+            document.getElementById('current-fuel-price').disabled = false;
+            document.querySelector('.btn-api').disabled = false;
+            
+            document.getElementById('btn-start').classList.remove('hidden');
+            document.getElementById('btn-pause').classList.add('hidden');
+            document.getElementById('btn-resume').classList.add('hidden');
+            document.getElementById('btn-stop').classList.add('hidden');
+            document.getElementById('tracking-status').classList.add('hidden');
+
+            if(currentTrip.route.length > 0) {
+                const last = currentTrip.route[currentTrip.route.length-1];
+                currentTrip.endAddress = await reverseGeocodeExact(last.lat, last.lng);
+            }
+
+            let durHrs = (currentTrip.endTime - currentTrip.startTime - currentTrip.pauseTime) / 3600000;
+            currentTrip.avgSpeed = durHrs > 0 ? currentTrip.distance / durHrs : 0;
+            currentTrip.fuelConsumed = (currentTrip.distance / 100) * currentTrip.vehicleUsed.consumption;
+            currentTrip.cost = currentTrip.fuelConsumed * currentTrip.appliedFuelPrice;
+            currentTrip.duration = currentTrip.endTime - currentTrip.startTime - currentTrip.pauseTime;
+
+            const tx = db.transaction('trips', 'readwrite');
+            tx.objectStore('trips').put(currentTrip);
+            tx.oncomplete = async () => {
+                await matrixAlert("DONNÉES DE NAVIGATION SAUVEGARDÉES AVEC SUCCÈS.");
+            };
+            
+            document.getElementById('disp-speed').innerText = "0";
+            document.getElementById('disp-dist').innerText = "0.00";
+            document.getElementById('disp-time').innerText = "00:00:00";
+            document.getElementById('disp-cost').innerText = "0.00";
+        }
+
+        async function onPositionUpdate(pos) {
+            if(appState.paused) return;
+            const lat = pos.coords.latitude, lng = pos.coords.longitude;
+            const speedKmh = pos.coords.speed ? pos.coords.speed * 3.6 : 0;
+
+            if(!userMarker.getLatLng() || userMarker.getLatLng().lat === 0) {
+                userMarker.setLatLng([lat, lng]).addTo(map);
+                map.setView([lat, lng], 16);
+            } else {
+                userMarker.setLatLng([lat, lng]);
+                map.panTo([lat, lng]);
+            }
+
+            if(speedKmh > currentTrip.maxSpeed) currentTrip.maxSpeed = speedKmh;
+            document.getElementById('disp-speed').innerText = speedKmh.toFixed(0);
+
+            const pt = {lat, lng, timestamp: Date.now(), speed: speedKmh};
+            
+            if(currentTrip.route.length > 0) {
+                const lastPt = currentTrip.route[currentTrip.route.length-1];
+                const dist = haversineDist(lastPt.lat, lastPt.lng, lat, lng);
+                if(dist > 0.005) {
+                    currentTrip.distance += dist;
+                    currentTrip.route.push(pt);
+                    routePolyline.addLatLng([lat, lng]);
+                }
+            } else {
+                currentTrip.route.push(pt);
+                routePolyline.addLatLng([lat, lng]);
+                currentTrip.startAddress = await reverseGeocodeExact(lat, lng);
+            }
+        }
+
+        function updateUI() {
+            if(appState.paused) return;
+            let elapsed = Date.now() - currentTrip.startTime - currentTrip.pauseTime;
+            document.getElementById('disp-time').innerText = formatTime(elapsed);
+            document.getElementById('disp-dist').innerText = currentTrip.distance.toFixed(2);
+            let fuel = (currentTrip.distance / 100) * currentTrip.vehicleUsed.consumption;
+            document.getElementById('disp-cost').innerText = (fuel * currentTrip.appliedFuelPrice).toFixed(2);
+        }
+
+        /* =========================================================================
+           10. HISTORY & DETAILS
+           ========================================================================= */
+        function getAllTrips() {
+            return new Promise(resolve => {
+                const tx = db.transaction('trips', 'readonly');
+                const req = tx.objectStore('trips').getAll();
+                req.onsuccess = () => resolve(req.result.sort((a,b) => b.startTime - a.startTime));
+            });
+        }
+
+        async function loadHistory() {
+            const list = document.getElementById('history-list');
+            const empty = document.getElementById('history-empty');
+            list.innerHTML = '';
+            
+            const trips = await getAllTrips();
+            if(trips.length === 0) { empty.style.display = 'block'; return; }
+            empty.style.display = 'none';
+
+            trips.forEach(t => {
+                const card = document.createElement('div');
+                card.className = 'card-item';
+                card.onclick = () => openDetails(t);
+                
+                const typeIcon = (t.vehicleUsed && t.vehicleUsed.type === 'Moto') ? '🏍️' : '🚗';
+
+                card.innerHTML = `
+                    <div class="card-header">
+                        <span>[ ${t.date} ]</span>
+                        <span>${t.distance.toFixed(2)} KM</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="card-body-row"><span>UNITÉ: ${typeIcon} ${t.vehicleUsed ? t.vehicleUsed.name : '?'}</span></div>
+                        <div class="card-body-row" style="margin-top:5px; color:var(--text-main);"><span>>> ${t.endAddress.substring(0, 25)}...</span></div>
+                        <div class="card-body-row" style="margin-top:5px;"><span>COÛT: ${t.cost ? t.cost.toFixed(2) : 0} €</span></div>
+                    </div>
+                    <button class="btn-del-card" onclick="event.stopPropagation(); deleteTrip('${t.id}')">
+                        <svg viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+                    </button>
+                `;
+                list.appendChild(card);
+            });
+        }
+
+        async function deleteTrip(id) {
+            if(await matrixConfirm("DÉTRUIRE DÉFINITIVEMENT CETTE ARCHIVE ?")) {
+                const tx = db.transaction('trips', 'readwrite');
+                tx.objectStore('trips').delete(id);
+                tx.oncomplete = () => loadHistory();
+            }
+        }
+
+        let currentDetailTripId = null;
+        function openDetails(t) {
+            currentDetailTripId = t.id;
+            const unit = t.vehicleUsed && t.vehicleUsed.fuelType === 'Electrique' ? 'kWh' : 'L';
+
+            const titleEl = document.getElementById('det-title');
+            titleEl.setAttribute('data-title', "ARCHIVE // " + t.date);
+            typeWriterEffect(titleEl, titleEl.getAttribute('data-title'), 40, true);
+
+            document.getElementById('det-veh').innerText = t.vehicleUsed ? t.vehicleUsed.name : "Inconnu";
+            document.getElementById('det-start').innerText = t.startAddress;
+            document.getElementById('det-end').innerText = t.endAddress;
+            document.getElementById('det-dist').innerText = t.distance.toFixed(2) + " km";
+            document.getElementById('det-dur').innerText = formatTime(t.duration);
+            document.getElementById('det-avg').innerText = (t.avgSpeed || 0).toFixed(1) + " km/h";
+            document.getElementById('det-max').innerText = t.maxSpeed.toFixed(1) + " km/h";
+            
+            // Populate editable consumption field
+            document.getElementById('det-fuel-input').value = (t.fuelConsumed || 0).toFixed(2);
+            document.getElementById('det-fuel-unit').innerText = unit;
+
+            document.getElementById('det-cost').innerText = (t.cost || 0).toFixed(2) + " €";
+            document.getElementById('det-price-applied').innerText = (t.appliedFuelPrice || 0).toFixed(3) + " €";
+
+            document.getElementById('details-modal').classList.add('active');
+
+            if(!detailMap) {
+                detailMap = L.map('detail-map', {zoomControl: false}).setView([46, 2], 5);
+                L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png').addTo(detailMap);
+                detailPolyline = L.polyline([], {color: settings.traceColor, weight: 4, dashArray: '5,5'}).addTo(detailMap);
+            }
+            detailPolyline.setStyle({ color: settings.traceColor || '#00FF41' });
+
+            if(detailStartMarker) detailStartMarker.remove();
+            if(detailEndMarker) detailEndMarker.remove();
+
+            if(t.route && t.route.length > 0) {
+                const latlngs = t.route.map(p => [p.lat, p.lng]);
+                detailPolyline.setLatLngs(latlngs);
+                detailMap.fitBounds(detailPolyline.getBounds(), {padding: [20, 20]});
+                detailStartMarker = L.circleMarker(latlngs[0], {color: '#00FF41', radius: 4, fillOpacity: 1}).addTo(detailMap);
+                detailEndMarker = L.circleMarker(latlngs[latlngs.length-1], {color: '#FF003C', radius: 4, fillOpacity: 1}).addTo(detailMap);
+            } else detailPolyline.setLatLngs([]);
+            
+            setTimeout(() => detailMap.invalidateSize(), 300);
+        }
+
+        function closeDetails() { document.getElementById('details-modal').classList.remove('active'); }
+
+        async function updateTripConsumption() {
+            if (!currentDetailTripId) return;
+            const newFuel = parseFloat(document.getElementById('det-fuel-input').value);
+            
+            if(isNaN(newFuel) || newFuel < 0) {
+                await matrixAlert("ERREUR : VALEUR DE CONSOMMATION INVALIDE.");
+                return;
+            }
+
+            const tx = db.transaction('trips', 'readwrite');
+            const req = tx.objectStore('trips').get(currentDetailTripId);
+            
+            req.onsuccess = () => {
+                const trip = req.result;
+                if(!trip) return;
+                
+                trip.fuelConsumed = newFuel;
+                trip.cost = trip.fuelConsumed * trip.appliedFuelPrice;
+                
+                const updateReq = tx.objectStore('trips').put(trip);
+                updateReq.onsuccess = async () => {
+                    document.getElementById('det-cost').innerText = trip.cost.toFixed(2) + " €";
+                    loadHistory(); // Rafraichit la liste en arrière-plan
+                    await matrixAlert("MISE À JOUR DE LA CONSOMMATION VALIDÉE.");
+                };
+            };
+        }
+
+        document.getElementById('det-delete').addEventListener('click', async () => {
+            if(await matrixConfirm("DÉTRUIRE CETTE ARCHIVE ?")) {
+                const tx = db.transaction('trips', 'readwrite');
+                tx.objectStore('trips').delete(currentDetailTripId);
+                tx.oncomplete = () => { closeDetails(); loadHistory(); };
+            }
+        });
+
+        /* =========================================================================
+           11. DATA IMPORT / EXPORT (JSON + XML)
+           ========================================================================= */
+        async function exportData(format) {
+            const trips = await getAllTrips();
+            
+            if(format === 'json') {
+                const dataStr = JSON.stringify({settings, trips}, null, 2);
+                const blob = new Blob([dataStr], {type: 'application/json'});
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a'); a.href = url; a.download = 'grz_triptracker_matrix.json'; a.click();
+                URL.revokeObjectURL(url);
+            } else if (format === 'xml') {
+                let dataStr = `<?xml version="1.0" encoding="UTF-8"?>\n<trackflow_export>\n`;
+                dataStr += `  <trips>\n`;
+                trips.forEach(t => {
+                    dataStr += `    <trip id="${t.id}">\n`;
+                    dataStr += `      <date>${t.date}</date>\n`;
+                    dataStr += `      <vehicle>${t.vehicleUsed ? t.vehicleUsed.name : 'Inconnu'}</vehicle>\n`;
+                    dataStr += `      <addresses><start><![CDATA[${t.startAddress}]]></start><end><![CDATA[${t.endAddress}]]></end></addresses>\n`;
+                    dataStr += `      <stats>\n        <distance_km>${t.distance.toFixed(3)}</distance_km>\n        <duration_ms>${t.duration}</duration_ms>\n        <avg_speed>${(t.avgSpeed||0).toFixed(1)}</avg_speed>\n        <max_speed>${t.maxSpeed.toFixed(1)}</max_speed>\n      </stats>\n`;
+                    dataStr += `      <fuel>\n        <consumed>${(t.fuelConsumed||0).toFixed(2)}</consumed>\n        <cost>${(t.cost||0).toFixed(2)}</cost>\n        <price_applied>${(t.appliedFuelPrice||0).toFixed(3)}</price_applied>\n      </fuel>\n`;
+                    dataStr += `      <route>\n`;
+                    if(t.route) t.route.forEach(p => {
+                        dataStr += `        <point lat="${p.lat}" lng="${p.lng}" timestamp="${p.timestamp}" speed="${p.speed}" />\n`;
+                    });
+                    dataStr += `      </route>\n    </trip>\n`;
+                });
+                dataStr += `  </trips>\n</trackflow_export>`;
+                
+                const blob = new Blob([dataStr], {type: 'application/xml'});
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a'); a.href = url; a.download = 'grz_triptracker_matrix.xml'; a.click();
+                URL.revokeObjectURL(url);
+            }
+        }
+
+        async function importData(event) {
+            const file = event.target.files[0];
+            if(!file) return;
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if(data.trips) {
+                        const tx = db.transaction('trips', 'readwrite');
+                        for(let t of data.trips) tx.objectStore('trips').put(t);
+                        tx.oncomplete = async () => await matrixAlert("IMPORTATION DE DONNÉES RÉUSSIE.");
+                    }
+                } catch(err) { await matrixAlert("ERREUR FATALE LORS DE LA LECTURE DU FICHIER DE DONNÉES."); }
+            };
+            reader.readAsText(file);
+        }
+
+        /* =========================================================================
+           12. INIT
+           ========================================================================= */
+        // Removed window.onload assignment and integrated initialization inside the script logic.
+        // Wait for DOM to load, then setup app to avoid overriding the splash screen load event.
+        document.addEventListener("DOMContentLoaded", async () => {
+            setupPWA();
+            
+            // Header animation : False to hide the blinking cursor
+            const headerTitle = document.getElementById('header-title');
+            typeWriterEffect(headerTitle, headerTitle.getAttribute('data-text'), 80, false);
+
+            await initDB();
+            await loadSettings(); 
+        });
+    </script>
+</body>
+</html>
